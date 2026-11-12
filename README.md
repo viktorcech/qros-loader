@@ -15,7 +15,7 @@ Errors stop the loader with a message and a coloured border: `NEZNAMY FORMAT` (r
 
 ## Build
 
-Requires **[MADS](https://github.com/tebe6502/Mad-Assembler)**; `qrosos.inc` sits next to the source.
+Requires **[MADS](https://github.com/tebe6502/Mad-Assembler)**. `qrosload.asm` is the main file; the other `.asm` and `.inc` files are included from it.
 
 ```
 mads qrosload.asm -d:BOOT=0 -d:LOADADR=$4000 -d:DIVISOR=127 -o:qrosload.xex
