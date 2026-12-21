@@ -18,6 +18,7 @@ DLISTH  = $D403
 CHBASE  = $D409                 ; sada znakov
 COLPM0  = $D012                 ; COLPM0-3, COLPF0-3, COLBK: 9 registrov za sebou
 COLBK   = $D01A                 ; okraj (indikacia chyby)
+CONSOL  = $D01F                 ; START, SELECT, OPTION: bity 0-2, stlacena = 0
 PRIOR   = $D01B
 PACTL   = $D302                 ; motor kazety: $34 = zapnuty, $3C = vypnuty
 PBCTL   = $D303                 ; SIO COMMAND (pin 7): $34 = L, $3C = H; turbo
@@ -73,8 +74,7 @@ PG1_END   = TTOP_ADR-8          ; program smie pisat do $0100 az PG1_END-1 (deko
 exp_lo     = VARS+0             ; ocakavany index dalsieho bloku
 tmo        = VARS+1             ; kolko zmien VCOUNT este cakat na bajt
 vtick      = VARS+2             ; posledna videna hodnota VCOUNT
-retries    = VARS+3
-zvars      = VARS+4             ; --- nulovane pri starte ---
+zvars      = VARS+3             ; --- nulovane pri starte ---
 bufpos     = zvars+0            ; pozicia v datovej casti bloku
 bufcnt     = zvars+1            ; pocet platnych bajtov v bloku
 exp_hi     = zvars+2
@@ -123,6 +123,6 @@ CNTCOL  = PCTCOL-5              ; text "BLOK" pred pocitadlom (bez total_blk)
 
 ; Chybove farby pozadia
 ERR_SYNC  = $34                 ; cervena  - data nie su v binarnom (DOS) formate
-ERR_BLOCK = $24                 ; oranzova - blok sa neda precitat / chyba
+ERR_BLOCK = $24                 ; oranzova - blok sa nenacital: vratit pasku, START
 ERR_NORUN = $B4                 ; zelena   - chyba RUN adresa ($02E0)
 ERR_COLL  = $84                 ; modra    - program prepisuje loader

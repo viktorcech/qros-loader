@@ -213,7 +213,6 @@ sc_put:
 msgs
 msg_pre     dta d'CHYBA - ', $FF
 msg_sync    dta d'NEZNAMY FORMAT', $FF
-msg_block   dta d'NECITATELNY BLOK', $FF
 msg_norun   dta d'CHYBA RUN ADRESA', $FF
 msg_coll    dta d'PREPISUJE LOADER', $FF
 msg_end

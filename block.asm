@@ -25,9 +25,6 @@ gb_ret:
 ;         C=1 nacitany koncovy blok
 ;=============================================================================
 next_block:
-    lda #16                     ; pocet povolenych opakovani
-    sta retries
-
 nb_next:
     jsr read_block
     bcs nb_bad                  ; timeout alebo zly kontrolny sucet
@@ -39,29 +36,41 @@ nb_next:
     beq nb_data
     cmp #$FD
     beq nb_header
-    cmp #$FF
-    beq nb_next                 ; nastavovaci blok len preskocime
     cmp #$FE
-    bne nb_skip
+    bne nb_next                 ; nastavovaci ($FF) a neznamy blok preskocime
     jsr data_yet                ; koncovy blok cudzieho programu (paska pustena
     bcc nb_next                 ; uprostred) sa preskoci, hladame dalej
     rts                         ; koniec suboru, C=1 z data_yet
 
-; Blok sa necita: ak zacal po medzere (ciste), je zla rychlost - skusime
-; dalsiu z tabulky. Ak sme don vbehli uprostred, len sa zarovname na dalsiu
-; medzeru. Blok s dobrym suctom, ale zlym typom alebo poradim, preskocime.
-; Pocet pokusov je obmedzeny, aby sa loader nikdy nezacyklil - ale az od
-; prveho datoveho bloku: pred nim ide z realneho magnetofonu sum (prazdna
-; paska, rozbeh) a cakat treba, kym nepride paska.
+; Blok sa necita: preskoci sa. Ak zacal po medzere (ciste) a datove bloky este
+; neprisli, je zla rychlost - skusime dalsiu z tabulky. Od prveho datoveho
+; bloku sa rychlost nemeni (sum v medzere by ju prepol na zlu).
 nb_bad:                         ; Z = (gapcur = 0) z read_block (lda pred rts)
-    beq nb_skip
-    jsr next_baud
-nb_skip:
+    beq nb_next                 ; vbehli sme do stredu bloku
     jsr data_yet
-    bcc nb_next                 ; pred prvym datovym blokom bez limitu
-    dec retries
+    bcs nb_next
+    jsr next_baud               ; konci lda #$34 / sta / rts: Z=0
     bne nb_next
-    jmp e_block
+
+; Blok s inym poradim, nez cakame. Starsi (paska vratena spat) a cudzi pred
+; prvym datovym blokom sa preskoci. Novsi znamena, ze ocakavany blok sa
+; nenacital: motor stoji, okraj ma farbu chyby a caka sa na START, SELECT
+; alebo OPTION (ako QROS). Po vrateni pasky spat sa cita dalej.
+nb_other:                       ; C z cpx: 0 = poradie bloku < ocakavane
+    bcc nb_next
+    jsr data_yet
+    bcc nb_next
+    jsr motor_off
+    lda #ERR_BLOCK              ; len hardver: tien okraja ostava programu
+    sta COLBK
+nb_key:
+    lda CONSOL
+    and #7                      ; bity 0-2, stlacena klavesa = 0
+    cmp #7
+    beq nb_key
+    jsr scr_sync                ; okraj spat z tiena
+    jsr ser_init                ; motor zapnut; konci lda #$34 / sta / rts: Z=0
+    bne nb_next
 
 ; data_yet - C=1, ak uz prisiel prvy datovy blok (ocakavany index > 2).
 ; Dovtedy loader len hlada: preskakuje cudzie bloky (iny index), koncove
@@ -79,20 +88,20 @@ nb_header:
 
 ; --- kontrola poradia a dlzky bloku (A = typ) -------------------------------
 nb_data:
-    ldx BUFADR+1                ; nizky bajt indexu
+    ldx BUFADR                  ; index od vyssieho bajtu: pri rozdiele je
+    cpx exp_hi                  ; C=0, ak je blok starsi nez ocakavany
+    bne nb_other
+    ldx BUFADR+1
     cpx exp_lo
-    bne nb_skip
-    ldx BUFADR
-    cpx exp_hi
-    bne nb_skip
+    bne nb_other
 
     ldx #128                    ; uplny blok
     cmp #$FC
     beq nb_ok
     ldx BUFADR+130              ; neuplny blok - pocet platnych v poslednom bajte
-    beq nb_skip
+    beq nb_next
     cpx #129
-    bcs nb_skip
+    bcs nb_next
 
 nb_ok:
     stx bufcnt

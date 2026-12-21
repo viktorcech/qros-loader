@@ -7,9 +7,8 @@ label_txt   dta d'QROS LOADER V2.1, W1K 2026 (AI)'
 label_end
 cnt_txt     dta d'BLOK'
 cnt_end
-err_col     dta ERR_SYNC, ERR_BLOCK, ERR_NORUN, ERR_COLL
-err_msg     dta main.msg_sync-main.msgs, main.msg_block-main.msgs
-            dta main.msg_norun-main.msgs, main.msg_coll-main.msgs
+err_col     dta ERR_SYNC, ERR_NORUN, ERR_COLL
+err_msg     dta main.msg_sync-main.msgs, main.msg_norun-main.msgs, main.msg_coll-main.msgs
     .endl
 cdata_len = * - cdata_load
     ert cdata_len > 128

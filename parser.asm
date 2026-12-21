@@ -37,16 +37,13 @@ hl_ret:
     rts
 
 no_run:
-    ldx #2
+    ldx #1
     dta $2C
 e_sync:
     ldx #0
     dta $2C
-e_block:
-    ldx #1
-    dta $2C
 e_coll:
-    ldx #3
+    ldx #2
     jmp halt
 
 start:                          ; stav, obrazovku a klavesu vybavil stub
