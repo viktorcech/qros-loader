@@ -91,7 +91,10 @@ gapnext    = zvars+20
 hipage     = zvars+21           ; najvyssia stranka pod $BC nahrana segmentom: nad nou
 winpg      = zvars+22           ; je okno pre INIT (sandbox.asm): stranka okna, 0 = nie je
 pflag      = zvars+23           ; != 0: data programu z $D800-$DFFF cakaju v okne na RUN
-zvars_end  = zvars+24
+rpos       = zvars+24           ; pozicia prijmu v bufri: RPOS0..255, 0 = blok cely
+tshort     = zvars+25           ; ticho medzi blokmi v tikoch: TMO_FAST (9600) alebo TMO_FAST+5 (6600)
+eof        = zvars+26           ; 1 = koncovy blok uz presiel (main.do_init)
+zvars_end  = zvars+27
 scrline    = zvars_end          ; textovy riadok (40 B)
 VARS_END   = scrline+40
 
@@ -110,9 +113,13 @@ POKEY_STEP_9600 = 2             ; druhy pokus: 84 (9745 baud)
 
 ; Casove limity sa meraju zmenami VCOUNT (128 us), nie cyklami CPU, takze
 ; platia aj na akceleratore. Uprostred bloku idu bajty tesne za sebou; ticho
-; dlhsie nez TMO_SHORT je medzera medzi blokmi (IRG) - na nej sa prijem
-; znova zarovna na zaciatok bloku.
-TMO_SHORT = 40                  ; 5,1 ms = ~3,4 bajtu pri 6600 baud
+; aspon tshort tikov je medzera medzi blokmi (IRG) - na nej sa prijem znova
+; zarovna na zaciatok bloku. Limit lezi medzi stratenym bajtom a prvym bajtom
+; po medzere 2 ms: pri 9600 je to 16 a 23 tikov (20), pri 6600 24 a 27 (25).
+TMO_FAST  = 20                  ; 9600; pre 6600 prida ser_init 5
+TMO_EOF   = 32                  ; 4,1 ms: koncovy blok po medzere 2 ms uz ide
+TMO_SHORT = 40                  ; 5,1 ms cakania na prvy bajt = blok zacal po medzere
+RPOS0     = 256-132             ; index prijmu ide hore k nule
 TMO_LONG  = 176                 ; x 256 zmien = 5,8 s pre prvy bajt bloku
 
 DMA_ON  = $22                   ; DMACTL: normalna sirka + display list (ako OS)

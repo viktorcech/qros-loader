@@ -1,5 +1,5 @@
 ;=============================================================================
-; QROS LOADER V2.1, W1K 2026 (AI) - turbo tape loader pre Atari XE/XL
+; QROS LOADER V2.2, W1K 2026 (AI) - turbo tape loader pre Atari XE/XL
 ;
 ; Nacita QROS pasku (132-bajtove bloky, SIO ramce cez POKEY seriovy vstup),
 ; za behu parsuje Atari binarny format (XEX) a spusti program.
@@ -12,7 +12,7 @@
 ; ROM nad QROS OS (napr. DETURBO ma kazetovy handler C:), FP ROM sa mu obnovi.
 ; Program moze zabrat $0000-$BFFF okrem vrchu stranky zasobnika, BASIC je vypnuty.
 ;
-; Prekladac: MADS (mads.exe), pozri build.py (preklada z adresara src/)
+; Prekladac: MADS (mads.exe), pozri build.py v tomto priecinku
 ;   mads qrosload.asm -d:BOOT=1 ... -o:qrosload.bin   ; surovy blob pre boot
 ;   mads qrosload.asm -d:BOOT=0 ... -o:qrosload.xex   ; spustitelny XEX
 ; Zdroj: equ.inc (hardver, OS, rozlozenie pamate), stub.asm (boot hlavicka a

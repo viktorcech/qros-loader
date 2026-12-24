@@ -7,9 +7,9 @@
 ; Program, ktory si tiene prepise (nahravaci obrazok), dostane svoj obraz pri
 ; dalsom scr_sync - ako pod OS VBI. COLOR2 a CHBAS ostavaju z OS.  Nici: A, X
 scr_on:
-    lda #<dlist
+    lda #<cdata.dlist
     sta SDLSTL
-    lda #>dlist
+    lda #>cdata.dlist
     sta SDLSTH
     lda #$0E                    ; jas textu
     sta COLOR1
@@ -173,22 +173,6 @@ sp_put:
     sta scrline+PCTCOL+3
     rts
 
-; show_init - vychodzi stav ukazovatela: percenta, alebo text a pocitadlo blokov
-show_init:
-    lda totblk                  ; pocet blokov pasky zname: percenta,
-    ora totblk+1                ; inak text a pocitadlo blokov
-    jne show_pct
-    ldy #cdata.cnt_end-cdata.cnt_txt-1
-wk_cnt:
-    lda cdata.cnt_txt,y
-    sta scrline+CNTCOL,y
-    dey
-    bpl wk_cnt
-    ert * <> show_count         ; pokracuje do show_count
-
-    ert CNTCOL < NAMECOL + 25 + 1               ; za nazvom aspon medzera
-    ert cdata.label_end - cdata.label_txt > CNTCOL - NAMECOL  ; oznacenie po pocitadlo
-
 ; show_count - vypise pocitadlo blokov ako styri cislice
 show_count:
     ldx #0
@@ -219,12 +203,3 @@ msg_end
     ert msg_pre <> msgs
     ert msg_end - msgs > 256
     ert [msg_sync - msg_pre - 1] + [msg_end - msg_coll - 1] > 40
-
-; --- vlastny display list: 24 prazdnych riadkov + jeden textovy riadok -------
-dlist
-    dta $70,$70,$70
-    dta $42, a(scrline)
-    dta $41, a(dlist)
-
-    ert [dlist & $FC00] <> [[dlist + 8] & $FC00]        ; DL cez 1K hranicu
-    ert [scrline & $F000] <> [[scrline + 39] & $F000]   ; riadok cez 4K hranicu

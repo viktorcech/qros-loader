@@ -25,6 +25,8 @@ gb_ret:
 ;         C=1 nacitany koncovy blok
 ;=============================================================================
 next_block:
+    lsr eof                     ; 1 -> C=1: koncovy blok uz presiel
+    bcs gb_ret
 nb_next:
     jsr read_block
     bcs nb_bad                  ; timeout alebo zly kontrolny sucet
@@ -43,13 +45,13 @@ nb_next:
     rts                         ; koniec suboru, C=1 z data_yet
 
 ; Blok sa necita: preskoci sa. Ak zacal po medzere (ciste) a datove bloky este
-; neprisli, je zla rychlost - skusime dalsiu z tabulky. Od prveho datoveho
-; bloku sa rychlost nemeni (sum v medzere by ju prepol na zlu).
+; neprisli, skusime druhy delic tej istej rychlosti (rychlost 6600/9600 prepina
+; rb_speed). Od prveho datoveho bloku sa uz nic nemeni (sum v medzere).
 nb_bad:                         ; Z = (gapcur = 0) z read_block (lda pred rts)
     beq nb_next                 ; vbehli sme do stredu bloku
     jsr data_yet
     bcs nb_next
-    jsr next_baud               ; konci lda #$34 / sta / rts: Z=0
+    jsr next_baud               ; Z=0
     bne nb_next
 
 ; Blok s inym poradim, nez cakame. Starsi (paska vratena spat) a cudzi pred
@@ -60,7 +62,7 @@ nb_other:                       ; C z cpx: 0 = poradie bloku < ocakavane
     bcc nb_next
     jsr data_yet
     bcc nb_next
-    jsr motor_off
+    jsr cdata.motor_off
     lda #ERR_BLOCK              ; len hardver: tien okraja ostava programu
     sta COLBK
 nb_key:
@@ -124,10 +126,13 @@ nb_prog:
 ;         medzera najdena v predoslom pokuse), inak sme vbehli do stredu.
 ;=============================================================================
 read_block:
+    ldx rpos                    ; zaciatok bloku prijal uz rb_poll?
+    cpx #RPOS0
+    bne rb_next
     lda gapnext                 ; medzeru nasiel uz predosly pokus?
     sta gapcur
-    lda #0
-    sta gapnext
+    sta SKRES                   ; stara chyba ramca prec
+    lsr gapnext                 ; 0 / 1 -> 0
     ldx #TMO_LONG               ; prvy bajt: TMO_LONG x 33 ms
 rb_first:
     lda #0                      ; 256 tickov
@@ -152,69 +157,95 @@ rb_gap:
     lda #1
     sta gapcur
 rb_sync:
-    lda #0                      ; sucet prvych 131 bajtov
-    sta SUM
-    ldx #256-132                ; index ide hore k nule
     pla                         ; prvy bajt
-    clc
-    bcc rb_store                ; C=0 pre sucet
+    bit SKSTAT                  ; bit 7 v nule = chyba ramca
+    bmi rb_have
+; Zla rychlost: prvy bajt bloku je 0 (cislo bloku), takze pri druhej rychlosti
+; ma chybu ramca a dolnych 5 bitov nulovych. Pred datami a po medzere sa hned
+; prejde na druhu rychlost - rychla paska ma na to len dve hlavicky.
+    tay
+    and #$1F
+    bne rb_same
+    lda gapcur
+    beq rb_same
+    jsr data_yet
+    bcc rb_speed
+rb_same:
+    tya
 
-rb_have:                        ; C=0 od adc #0 (cakanie ho nemeni)
-    lda SERIN
-    ldy #0                      ; vynulovanie a znovuzapnutie zapisovaca IRQ
-    sty IRQEN
-    ldy #$20
-    sty IRQEN
-rb_store:
-    sta BUFADR+132-256,x
-    inx
+rb_have:                        ; A = bajt
+    jsr rb_store
     beq rb_check                ; A = 132. bajt = kontrolny sucet
-    adc SUM                     ; sucet s prenosom; C=0 (adc #0 neprenasa)
-    adc #0
-    sta SUM
-    lda #TMO_SHORT              ; dalsi bajt musi prist hned (sbyte inline)
-    sta tmo
-rb_wait:
-    lda IRQST                   ; bit 5 v nule = prijaty bajt
-    and #$20
-    beq rb_have
-    lda VCOUNT                  ; eor nemeni C (sucet ho potrebuje 0)
-    eor vtick
-    beq rb_wait
-    eor vtick
-    sta vtick
-    dec tmo
-    bne rb_wait
-    beq rb_dgap                 ; Z=1: medzera uprostred bloku
-
-rb_check:
-    cmp SUM
-    bne rb_drain
-    clc
-    rts
-
-rb_drain:                       ; zly sucet: zvysok bloku zahodime po medzeru
-    ldx #0                      ; najviac 256 bajtov
-rb_dloop:
-    lda #TMO_SHORT
-    jsr sbyte
-    bcs rb_dgap
-    dex
-    bne rb_dloop
-    beq rb_fail                 ; Z=1: 256 bajtov bez medzery (prud bez pauz)
+rb_next:
+    jsr sb_short                ; dalsi bajt musi prist hned
+    bcc rb_have
 rb_dgap:
     inc gapnext                 ; medzera najdena: dalsi bajt je po nej
 rb_fail:
+    jsr rb_new
     lda gapcur
     sec
     rts
 
+rb_check:
+    cmp SUM
+    bne rb_drain
+    clc                         ; dalsi blok moze zacat uz pocas parsovania
+rb_new:                         ; prijem od zaciatku bloku; C nemeni
+    lda #0
+    sta SUM
+    lda #RPOS0
+    sta rpos
+    rts
+
+rb_speed:                       ; druha rychlost, jej rychlejsi delic
+    lda baudidx
+    eor #2
+    ora #1
+    sta baudidx
+    jsr ser_init
+    lsr gapcur                  ; 1 -> 0: nb_bad uz rychlost nemeni
+rb_drain:                       ; zly sucet: zvysok bloku zahodime po medzeru
+    ldx #0                      ; najviac 256 bajtov
+rb_dloop:
+    jsr sb_short
+    bcs rb_dgap
+    dex
+    bne rb_dloop
+    beq rb_fail                 ; 256 bajtov bez medzery (prud bez pauz)
+
+; rb_poll - raz za beh parsera: caka bajt dalsieho bloku? Ide rovno na svoje
+; miesto v BUFADR - zaciatok bufra je uz spotrebovany a parser je vzdy vpredu
+; (bajt pride najskor 3 ms po konci bloku, dalsie po 1 ms).  Nici: A, X, Y
+rb_poll:
+    lda IRQST
+    and #$20
+    bne rs_ret
+    jsr sb_have
+; rb_store - bajt A do bufra a do suctu.  Vystup: Z=1 blok cely (A = bajt)
+rb_store:
+    ldx rpos
+    sta BUFADR+132-256,x
+    inx
+    stx rpos
+    beq rs_ret
+    clc
+    adc SUM                     ; sucet s prenosom
+    adc #0
+    sta SUM
+    txa                         ; Z=0
+rs_ret:
+    rts
+
 ;=============================================================================
 ; sbyte - prijme jeden bajt z POKEY seriovej linky
-; Vstup: A = najviac kolko zmien VCOUNT cakat (0 = 256, 33 ms)
+; Vstup: A = najviac kolko zmien VCOUNT cakat (0 = 256, 33 ms); sb_short caka
+;        len po medzeru medzi blokmi (tshort)
 ; Vystup: A = bajt, C=0.  C=1 = timeout.
-; X zachova (read_block v nom drzi poziciu v bloku), nici Y.
+; X zachova (read_block v nom ma pocitadlo), nici Y.
 ;=============================================================================
+sb_short:
+    lda tshort
 sbyte:
     sta tmo
 sb_wait:
@@ -240,28 +271,37 @@ sb_have:
     rts
 
 ;=============================================================================
-; next_baud - dalsi delic z tabulky (dookola) a pokracuje do ser_init.
-; Hlavicka sa na paske posiela dvakrat a pred nou su medzery, takze sa loader
-; zosynchronizuje este pred prvym datovym blokom.
+; next_baud - druhy delic tej istej rychlosti. Prijimac sa neresetuje: na rychlej
+; paske uz moze prichadzat prvy bajt dalsieho bloku.  Vystup: A = delic, Z=0
 ; ser_init - POKEY asynchronny prijem rychlostou baudidx, motor zapnut
 ; Nici: A, X
 ;=============================================================================
 next_baud:
     lda baudidx
-    clc
-    adc #1
-    and #3                      ; 4 polozky
+    eor #1
     sta baudidx
+set_baud:
+    ldx baudidx                 ; 0..3
+    lda baudtab,x
+    sta AUDF3
+    rts
 
 ser_init:
+    jsr rb_new
     lda #$28                    ; kanaly 3+4 spojene, kanal 3 na 1.79 MHz
     sta AUDCTL
     lda #$A0                    ; ciste tony, hlasitost 0
     sta AUDC3
     sta AUDC4
-    ldx baudidx                 ; 0..3
-    lda baudtab,x
-    sta AUDF3
+    jsr set_baud
+    and #9                      ; 6600 (127, 123): 9 -> 4, C=1 -> TMO_FAST+5
+    lsr                         ; 9600 (86, 84):   0 -> 0, C=0 -> TMO_FAST
+    adc #TMO_FAST
+    sta tshort
+    ert [POKEY_AUDF_6600 & 9] <> 9
+    ert [[POKEY_AUDF_6600-POKEY_STEP_6600] & 9] <> 9
+    ert [POKEY_AUDF_9600 & 9] <> 0
+    ert [[POKEY_AUDF_9600-POKEY_STEP_9600] & 9] <> 0
     lda #0
     sta AUDF4                   ; delic je 8-bitovy
     sta SKCTL                   ; init mod resetuje prijimac (zapis $13 pri
@@ -275,24 +315,4 @@ ser_init:
     lda #$34                    ; motor kazety zapnut a COMMAND do L: turbo
     sta PACTL                   ; cesta na DATA IN (ako QROS OS handler)
     sta PBCTL
-    rts
-
-; motor_off - motor stop, COMMAND do H (600 Bd cesta), POKEY ticho.  Nici: A
-motor_off:
-    lda #$3C
-    sta PACTL
-    sta PBCTL
-    lda #0
-    sta AUDC3
-    sta AUDC4
-    rts
-
-; irq_on - obvykle IRQ (BREAK + klavesnica) a VBI cez vektory kopie OS: pred
-; INIT a pred startom programu.  Vystup: A = PORTB programu s ROM (ttop)
-irq_on:                         ; VBI a I=0 zapne az kod v stranke $01 s ROM
-    lda #$C0
-    sta POKMSK
-    sta IRQEN
-    lda PORTB
-    ora #$01
     rts

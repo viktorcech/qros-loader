@@ -175,7 +175,7 @@ bi_alt:                         ; X = druha rychlost, Y = krok zadanej
     lda #3
     sta hipage                  ; zaloha loadera pri INIT najskor od $0400
 
-    jsr main.motor_off          ; motor stal uz po boote OS - cakame na klavesu
+    jsr cdata.motor_off         ; motor stal uz po boote OS - cakame na klavesu
     lda SDLSTL                  ; obraz OS spred loadera na zasobnik (sme na dne):
     pha                         ; load_done ho vrati programu, ak si nenastavi vlastny
     lda SDLSTH
@@ -183,12 +183,8 @@ bi_alt:                         ; X = druha rychlost, Y = krok zadanej
     lda SDMCTL
     pha
     jsr main.clr_line
-    ldy #cdata.label_end-cdata.label_txt-1 ; oznacenie loadera, kym nepride nazov
-si_label:
-    lda cdata.label_txt,y
-    sta scrline+NAMECOL,y
-    dey
-    bpl si_label
+    ldy #label_end-label_txt-1  ; oznacenie loadera, kym nepride nazov
+    jsr si_text
     jsr main.scr_on
 ; klavesa (SKSTAT bit 2 = 0): najprv pustenie (klavesa z bootu), potom stlacenie
 wait_key:
@@ -199,7 +195,31 @@ wk_up:
 wk_down:
     bit SKSTAT
     bne wk_down
+; vychodzi stav ukazovatela: percenta, ak je znamy pocet blokov, inak pocitadlo
+    lda totblk
+    ora totblk+1
+    beq si_count
+    jsr main.show_pct
+    bne si_go                   ; Z=0: konci lda #$05
+si_count:
+    ldy #cnt_end-label_txt-1    ; to iste oznacenie a za nim BLOK
+    jsr si_text
+    jsr main.show_count
+si_go:
     jmp main.start
+
+si_text:                        ; Y+1 znakov od label_txt na zaciatok riadku
+    lda label_txt,y
+    sta scrline+NAMECOL,y
+    dey
+    bpl si_text
+    rts
+label_txt   dta d'QROS LOADER V2.2, W1K 2026 (AI)'
+label_end
+cnt_txt     dta d'BLOK'
+cnt_end
+    ert CNTCOL < NAMECOL + 25 + 1               ; za nazvom aspon medzera
+    ert label_end - label_txt <> CNTCOL - NAMECOL  ; BLOK hned za oznacenim
 
 ; copy_rom - stranky A az X-1 (X = 0: po $FFFF) z OS ROM do RAM pod nou.
 ; Pod ROM sa zapisuje len pri vypnutej ROM, preto sa PORTB prepina po bajte.

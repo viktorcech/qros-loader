@@ -8,7 +8,7 @@
 halt:                           ; I=1 vzdy (entry, ttop.init konci sei)
     txa
     pha
-    jsr motor_off
+    jsr cdata.motor_off
     jsr scr_on                  ; nas riadok na obrazovke, NMI von
     jsr clr_line                ; konci s A = 0
     tax                         ; X = stlpec 0
@@ -47,7 +47,6 @@ e_coll:
     jmp halt
 
 start:                          ; stav, obrazovku a klavesu vybavil stub
-    jsr show_init               ; percenta alebo pocitadlo blokov
     jsr ser_init                ; POKEY prijem + motor
 
 ;=============================================================================
@@ -115,6 +114,7 @@ seg_ok:
 ;-----------------------------------------------------------------------------
 copy_seg:
 cl_run:
+    jsr rb_poll                 ; rychla paska: dalsi blok uz moze prichadzat
     lda bufcnt                  ; A = zvysok bloku (bufpos <= bufcnt)
     sec
     sbc bufpos
@@ -197,9 +197,18 @@ cl_st:
     lda INITAD+1                ; segment nastavil INIT? (0 = nie)
     jeq seg_loop
 
+; INIT v neuplnom (poslednom) bloku: na rychlej paske ide koncovy blok hned za
+; nim a zastavena paska by ho minula. Bajt do 4,1 ms = uz ide, dalej sa necita.
 do_init:
+    lda bufcnt
+    bmi di_stop                 ; 128 = uplny blok
+    lda #TMO_EOF
+    jsr sbyte
+    bcs di_stop                 ; ticho: medzera 39 ms
+    inc eof
+di_stop:
     jsr zp_swap                 ; INIT vidi nultu stranku programu
-    jsr motor_off               ; paska stoji, kym INIT bezi (dekoder, cakanie):
+    jsr cdata.motor_off               ; paska stoji, kym INIT bezi (dekoder, cakanie):
                                 ; medzera 39 ms by inak nestacila a bloky by usli
 ; Sandbox (sandbox.asm): okno 18 stranok nad najvyssou nahranou strankou, ak
 ; je pod $BC: stranka 0 kod, 1-8 zaloha loadera, 9-17 miesto pre data programu.
@@ -263,7 +272,7 @@ bk_dst:
     sta ttop.bkvec              ; navrat z INIT do okna (sbx.after_init = stranka 0)
     sty ttop.bkvec+1
 di_go:
-    jsr irq_on
+    jsr cdata.irq_on
     jmp ttop.init               ; ako pod DOS: ROM, VBI aj IRQ (A = PORTB s ROM);
 di_ret:                         ; vracia sa sem cez ttop.bkvec (nie rts)
     sei
@@ -385,13 +394,13 @@ zw_loop:
 ; Koniec nahravania - motor stop, nulta stranka a PORTB programu, spustenie
 ;=============================================================================
 load_done:
-    jsr motor_off
+    jsr cdata.motor_off
     lda RUNAD+1                 ; RUN musi byt nastaveny (0 = nie)
     jeq no_run
 ; Obraz ako pod DOSom: tiene, ktore loader prepisal a program nie, dostanu stav
 ; OS spred loadera zo zasobnika (start). Vlastny display list alebo vypnute DMA
 ; zo segmentu/INIT ostava (aj 3 B na zasobniku). DL pod ROM moze byt len nas.
-    ldy #>dlist
+    ldy #>cdata.dlist
     cpy SDLSTH
     bne ld_scr
     pla                         ; SDMCTL OS
@@ -407,7 +416,7 @@ load_done:
 ld_scr:
     jsr scr_sync
     jsr zp_swap
-    jsr irq_on                  ; A = PORTB programu s ROM
+    jsr cdata.irq_on                  ; A = PORTB programu s ROM
     ldx bootimg
     beq ld_xex
     jmp tramp.run_boot          ; boot obraz: QROS OS v RAM (handler C:), ROM von

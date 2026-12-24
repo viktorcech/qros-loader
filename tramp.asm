@@ -45,7 +45,7 @@ ttop_load:
     .local ttop, TTOP_ADR
 
 ; init - INIT segmentu so zapnutou ROM ako pod DOSom (A = PORTB s ROM z
-; main.irq_on, prerusenia bezia). INIT smie prepnut PORTB (banky 130XE): banka
+; cdata.irq_on, prerusenia bezia). INIT smie prepnut PORTB (banky 130XE): banka
 ; ostava (dalsi segment ide do nej), ROM ide von, inak by sa loader stratil.
 ; VBI a I=0 az so zapnutou ROM: kopia OS mohla prist o vektory (program pise pod
 ; ROM). Navrat cez bkvec (main.do_init): sandbox v okne (sbx.after_init), alebo
